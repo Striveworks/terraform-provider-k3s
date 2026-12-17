@@ -13,6 +13,8 @@ description: |-
 Creates a k3s server resource. At least one of `password`, `private_key`, or `private_key_file` must be provided.
 When running in highly available mode, it is up to the consumers of this module to correctly implement the raft protocol and create an odd number of ha nodes. Due to how HA works, we do not offer a method to gracefully delete a controller node from the cluster before running `k3s-uninstall.sh` during deletion of this resource.
 
+If the `k3s.service` systemd unit or the `k3s` binary is missing on the node during refresh, Terraform clears `id` in state and plans a replacement (`destroy` before `create`) so any leftover files are cleaned up before reinstalling k3s.
+
 Set `ecr_credential_provider` to install the kubelet ECR credential provider before k3s starts. Terraform downloads the binary to `/usr/local/libexec/ecr-credential-provider`, writes `/etc/rancher/k3s/credential-provider-config.yaml`, and adds the kubelet image credential provider arguments. Hosts with `fapolicyd` also get an execution rule and a daemon reload. The server also writes `ecr-helper.yaml` to `<data-dir>/server/manifests` with `envsubst`, where k3s deploys a DaemonSet that projects the web identity token onto each node. Removing the block deletes those installed files and runs `kubectl delete` on the manifest, because deleting the file alone leaves the AddOn resources in the cluster. The node needs `envsubst` from gettext. The default binary is the linux/amd64 v1.2.0 release; override `url` and `checksum` together for another architecture or version.
 
 ## Example Usage

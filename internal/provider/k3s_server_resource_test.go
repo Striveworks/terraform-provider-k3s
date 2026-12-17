@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
@@ -203,6 +204,30 @@ data "k3s_kubeconfig" "main" {
 	depends_on = [k3s_server.main]
 }
 `, server.Port, envBlock, server.Port)
+	updatedK3sServerOnly := fmt.Sprintf(`
+provider "k3s" {}
+
+resource k3s_server "main" {
+	auth = {
+		user 	                     = "root",
+		host 	                     = "localhost",
+		password                     = "rootpassword",
+		port                         = %d
+	}
+%s
+
+	config = <<-YAML
+	disable-agent: true
+	disable:
+	  - traefik
+	  - servicelb
+	  - metrics-server
+	write-kubeconfig-mode: "0644"
+	tls-san:
+	  - localhost
+	YAML
+}
+`, server.Port, envBlock)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -238,6 +263,19 @@ data "k3s_kubeconfig" "main" {
 					checkK3sServerInstalled(server),
 					checkK3sServerUpdated(server),
 				),
+			},
+			{
+				PreConfig: func() {
+					removeK3sFromServer(t, server, "k3s")
+				},
+				Config:             updatedK3sServerOnly,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("k3s_server.main", plancheck.ResourceActionDestroyBeforeCreate),
+					},
+				},
 			},
 		},
 	})

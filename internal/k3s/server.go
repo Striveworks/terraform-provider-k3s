@@ -235,7 +235,7 @@ func (s *Server) Uninstall(ctx context.Context, client ssh_client.SSHClient) err
 	}
 
 	if err := client.RunStream([]string{
-		fmt.Sprintf("sudo test -f %[1]s/k3s-uninstall.sh && sudo bash %[1]s/k3s-uninstall.sh", binDir),
+		uninstallCommand(binDir, "k3s-uninstall.sh", "k3s"),
 	}); err != nil {
 		return err
 	}
@@ -266,6 +266,14 @@ func (s *Server) Refresh(ctx context.Context, client ssh_client.SSHClient) (exis
 		return false, false, err
 	}
 	if !exists {
+		return false, false, nil
+	}
+
+	binExists, err := k3sBinaryExists(client, s.BinDir)
+	if err != nil {
+		return false, false, err
+	}
+	if !binExists {
 		return false, false, nil
 	}
 

@@ -140,7 +140,7 @@ func ecrRemoveManifestCommands(binDir, dataDir string, deleteResources bool) []s
 	if deleteResources {
 		// Removing the file does not delete the AddOn resources. Delete them while k3s is still up.
 		commands = append(commands, fmt.Sprintf(
-			"sudo test ! -f %[1]s || sudo %[2]s/k3s kubectl delete -f %[1]s --ignore-not-found",
+			"if sudo test -f %[1]s && sudo test -x %[2]s/k3s; then sudo %[2]s/k3s kubectl delete -f %[1]s --ignore-not-found; fi",
 			manifestPath,
 			binDir,
 		))

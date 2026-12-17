@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -14,7 +15,10 @@ import (
 	"striveworks.us/terraform-provider-k3s/internal/schemas"
 )
 
-var _ resource.Resource = &K3sKubeConfigResource{}
+var (
+	_ resource.Resource               = &K3sKubeConfigResource{}
+	_ resource.ResourceWithModifyPlan = &K3sKubeConfigResource{}
+)
 
 type K3sKubeConfigResource struct{}
 
@@ -40,7 +44,9 @@ func (k *K3sKubeConfigResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = schema.Schema{
 		MarkdownDescription: ("Reads and normalizes kubeconfig as a managed resource. Use this instead of the " +
 			"`k3s_kubeconfig` data source when downstream resources should keep the current kubeconfig-derived values " +
-			"until refresh observes that the remote kubeconfig changed."),
+			"until refresh observes that the remote kubeconfig changed. When `allow_empty` is `false` and k3s is " +
+			"missing on refresh, outputs are nulled and Terraform plans a replacement; use `depends_on` with " +
+			"`k3s_server` so kubeconfig is recreated after the server is reinstalled."),
 		Attributes: map[string]schema.Attribute{
 			"auth":         kubeConfigResourceSSHSchema(),
 			"cluster_auth": schemas.ClusterAuth{}.Schema(),
@@ -79,7 +85,7 @@ func (k *K3sKubeConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	k.read(ctx, &data, &resp.Diagnostics)
+	k.read(ctx, &data, false, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -96,7 +102,7 @@ func (k *K3sKubeConfigResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	k.read(ctx, &data, &resp.Diagnostics)
+	k.read(ctx, &data, true, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -112,7 +118,7 @@ func (k *K3sKubeConfigResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	k.read(ctx, &data, &resp.Diagnostics)
+	k.read(ctx, &data, false, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -120,16 +126,31 @@ func (k *K3sKubeConfigResource) Update(ctx context.Context, req resource.UpdateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+func (k *K3sKubeConfigResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	replaceWhenPriorIDNull(ctx, req, resp)
+}
+
 func (k *K3sKubeConfigResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	resp.State.RemoveResource(ctx)
 }
 
-func (k *K3sKubeConfigResource) read(ctx context.Context, data *K3sKubeConfigResourceModel, diags *diag.Diagnostics) {
+func (k *K3sKubeConfigResource) read(ctx context.Context, data *K3sKubeConfigResourceModel, allowMissing bool, diags *diag.Diagnostics) {
 	readData := data.toDataModel()
 
-	id, readDiags := readKubeConfig(ctx, &readData)
+	id, exists, readDiags := readKubeConfig(ctx, &readData)
 	diags.Append(readDiags...)
 	if diags.HasError() {
+		return
+	}
+
+	if !exists && !allowEmptyKubeConfig(&readData) {
+		if !allowMissing {
+			diags.AddError("reading kubeconfig", fmt.Sprintf("no k3s service found on %s", id.ValueString()))
+			return
+		}
+
+		data.applyDataModel(readData)
+		data.Id = types.StringNull()
 		return
 	}
 

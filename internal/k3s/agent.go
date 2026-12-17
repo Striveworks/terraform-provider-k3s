@@ -114,6 +114,14 @@ func (a *Agent) Refresh(ctx context.Context, client ssh_client.SSHClient) (exist
 		return false, false, nil
 	}
 
+	binExists, err := k3sBinaryExists(client, a.BinDir)
+	if err != nil {
+		return false, false, err
+	}
+	if !binExists {
+		return false, false, nil
+	}
+
 	active, err = k3sAgentServiceActive(client)
 	if err != nil {
 		return true, false, err
@@ -168,7 +176,7 @@ func (a *Agent) Uninstall(ctx context.Context, client ssh_client.SSHClient) erro
 	}
 
 	if err := client.RunStream([]string{
-		fmt.Sprintf("sudo test -f %[1]s/k3s-agent-uninstall.sh && sudo bash %[1]s/k3s-agent-uninstall.sh", binDir),
+		uninstallCommand(binDir, "k3s-agent-uninstall.sh", "k3s-agent"),
 	}); err != nil {
 		return err
 	}

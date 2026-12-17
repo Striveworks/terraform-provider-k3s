@@ -48,9 +48,13 @@ func (k *K3sKubeConfigData) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	_, diags := readKubeConfig(ctx, &data)
+	id, exists, diags := readKubeConfig(ctx, &data)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !exists && !allowEmptyKubeConfig(&data) {
+		resp.Diagnostics.AddError("reading kubeconfig", fmt.Sprintf("no k3s service found on %s", id.ValueString()))
 		return
 	}
 
@@ -86,14 +90,14 @@ func (k *K3sKubeConfigData) Schema(_ context.Context, req datasource.SchemaReque
 	}
 }
 
-func readKubeConfig(ctx context.Context, data *K3sKubeConfigDataModel) (types.String, diag.Diagnostics) {
+func readKubeConfig(ctx context.Context, data *K3sKubeConfigDataModel) (types.String, bool, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	var sshConfig ssh_client.SSHConfig
 	tflog.Trace(ctx, "Deserializing SSHConfig")
 	diags.Append(data.Auth.As(ctx, &sshConfig, basetypes.ObjectAsOptions{})...)
 	if diags.HasError() {
-		return types.StringUnknown(), diags
+		return types.StringUnknown(), false, diags
 	}
 
 	normalizeKubeConfigDataSSHConfig(&sshConfig)
@@ -101,13 +105,13 @@ func readKubeConfig(ctx context.Context, data *K3sKubeConfigDataModel) (types.St
 	tflog.Trace(ctx, "Validating SSHConfig")
 	if err := sshConfig.Validate(); err != nil {
 		diags.AddError("validating auth", err.Error())
-		return types.StringUnknown(), diags
+		return types.StringUnknown(), false, diags
 	}
 
 	sshClient, err := ssh_client.NewSSHClient(ctx, sshConfig)
 	if err != nil {
 		diags.AddError("creating ssh client", err.Error())
-		return types.StringUnknown(), diags
+		return types.StringUnknown(), false, diags
 	}
 
 	id := types.StringValue(sshClient.Host())
@@ -117,29 +121,26 @@ func readKubeConfig(ctx context.Context, data *K3sKubeConfigDataModel) (types.St
 		if allowEmptyKubeConfig(data) {
 			tflog.Info(ctx, "allow_empty is true, returning null kubeconfig outputs")
 			setEmptyKubeConfigData(ctx, data, sshConfig)
-			return id, diags
+			return id, false, diags
 		}
 
 		diags.AddError("reading kubeconfig", err.Error())
-		return types.StringUnknown(), diags
+		return types.StringUnknown(), false, diags
 	}
 	if !exists {
 		if allowEmptyKubeConfig(data) {
 			tflog.Info(ctx, "k3s service is missing and allow_empty is true, returning null kubeconfig outputs")
-			setEmptyKubeConfigData(ctx, data, sshConfig)
-			return id, diags
 		}
-
-		diags.AddError("reading kubeconfig", fmt.Sprintf("no k3s service found on %s", sshClient.Host()))
-		return types.StringUnknown(), diags
+		setEmptyKubeConfigData(ctx, data, sshConfig)
+		return id, false, diags
 	}
 
 	if err := populateKubeConfigData(ctx, data, sshConfig, server.KubeConfig); err != nil {
 		diags.AddError("reading kubeconfig", err.Error())
-		return types.StringUnknown(), diags
+		return types.StringUnknown(), false, diags
 	}
 
-	return id, diags
+	return id, true, diags
 }
 
 func populateKubeConfigData(ctx context.Context, data *K3sKubeConfigDataModel, sshConfig ssh_client.SSHConfig, kubeconfig string) error {
