@@ -28,6 +28,7 @@ var (
 	_ resource.Resource                     = &K3sAgentResource{}
 	_ resource.ConfigValidator              = &K3sAgentResource{}
 	_ resource.ResourceWithImportState      = &K3sAgentResource{}
+	_ resource.ResourceWithModifyPlan       = &K3sAgentResource{}
 )
 
 type K3sAgentResource struct{}
@@ -257,6 +258,11 @@ func (k *K3sAgentResource) Delete(ctx context.Context, req resource.DeleteReques
 	resp.State.RemoveResource(ctx)
 }
 
+// ModifyPlan implements [resource.ResourceWithModifyPlan].
+func (k *K3sAgentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	replaceWhenPriorIDNull(ctx, req, resp)
+}
+
 // Metadata implements [resource.ResourceWithConfigValidators].
 func (k *K3sAgentResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_agent"
@@ -300,7 +306,8 @@ func (k *K3sAgentResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	if !exists {
-		resp.State.RemoveResource(ctx)
+		data.Id = types.StringNull()
+		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 		return
 	}
 

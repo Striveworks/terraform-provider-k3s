@@ -164,7 +164,7 @@ func TestECRServerManifest(t *testing.T) {
 	cleanup := ecrRemoveManifestCommands("/usr/local/bin", "/var/lib/rancher/k3s", true)
 	cleanupJoined := strings.Join(cleanup, "\n")
 	for _, want := range []string{
-		"sudo test ! -f /var/lib/rancher/k3s/server/manifests/ecr-helper.yaml || sudo /usr/local/bin/k3s kubectl delete -f /var/lib/rancher/k3s/server/manifests/ecr-helper.yaml --ignore-not-found",
+		"if sudo test -f /var/lib/rancher/k3s/server/manifests/ecr-helper.yaml && sudo test -x /usr/local/bin/k3s; then sudo /usr/local/bin/k3s kubectl delete -f /var/lib/rancher/k3s/server/manifests/ecr-helper.yaml --ignore-not-found; fi",
 		"sudo rm -f /var/lib/rancher/k3s/server/manifests/ecr-helper.yaml /usr/local/bin/ecr-helper.yaml",
 	} {
 		if !strings.Contains(cleanupJoined, want) {

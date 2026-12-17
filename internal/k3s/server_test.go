@@ -136,3 +136,29 @@ func TestParseK3sVersionOutputError(t *testing.T) {
 		t.Fatalf("parseK3sVersionOutput() expected error")
 	}
 }
+
+func TestUninstallCommand(t *testing.T) {
+	serverCmd := uninstallCommand("", "k3s-uninstall.sh", "k3s")
+	for _, want := range []string{
+		"if sudo test -f /usr/local/bin/k3s-uninstall.sh; then sudo bash /usr/local/bin/k3s-uninstall.sh;",
+		"sudo systemctl disable --now k3s || true",
+		"sudo rm -f /etc/systemd/system/k3s.service /etc/systemd/system/k3s.service.env",
+		"sudo systemctl daemon-reload",
+	} {
+		if !strings.Contains(serverCmd, want) {
+			t.Errorf("server uninstallCommand() missing %q\n%s", want, serverCmd)
+		}
+	}
+
+	agentCmd := uninstallCommand("/opt/bin", "k3s-agent-uninstall.sh", "k3s-agent")
+	for _, want := range []string{
+		"if sudo test -f /opt/bin/k3s-agent-uninstall.sh; then sudo bash /opt/bin/k3s-agent-uninstall.sh;",
+		"sudo systemctl disable --now k3s-agent || true",
+		"sudo rm -f /etc/systemd/system/k3s-agent.service /etc/systemd/system/k3s-agent.service.env",
+		"sudo systemctl daemon-reload",
+	} {
+		if !strings.Contains(agentCmd, want) {
+			t.Errorf("agent uninstallCommand() missing %q\n%s", want, agentCmd)
+		}
+	}
+}

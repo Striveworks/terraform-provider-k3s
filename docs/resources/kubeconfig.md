@@ -3,12 +3,12 @@
 page_title: "k3s_kubeconfig Resource - k3s"
 subcategory: ""
 description: |-
-  Reads and normalizes kubeconfig as a managed resource. Use this instead of the k3s_kubeconfig data source when downstream resources should keep the current kubeconfig-derived values until refresh observes that the remote kubeconfig changed.
+  Reads and normalizes kubeconfig as a managed resource. Use this instead of the k3s_kubeconfig data source when downstream resources should keep the current kubeconfig-derived values until refresh observes that the remote kubeconfig changed. When allow_empty is false and k3s is missing on refresh, outputs are nulled and Terraform plans a replacement; use depends_on with k3s_server so kubeconfig is recreated after the server is reinstalled.
 ---
 
 # k3s_kubeconfig (Resource)
 
-Reads and normalizes kubeconfig as a managed resource. Use this instead of the `k3s_kubeconfig` data source when downstream resources should keep the current kubeconfig-derived values until refresh observes that the remote kubeconfig changed.
+Reads and normalizes kubeconfig as a managed resource. Use this instead of the `k3s_kubeconfig` data source when downstream resources should keep the current kubeconfig-derived values until refresh observes that the remote kubeconfig changed. When `allow_empty` is `false` and k3s is missing on refresh, outputs are nulled and Terraform plans a replacement; use `depends_on` with `k3s_server` so kubeconfig is recreated after the server is reinstalled.
 
 ## Example Usage
 

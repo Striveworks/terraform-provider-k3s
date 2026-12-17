@@ -425,3 +425,15 @@ func waitForSSHCommand(server *ServerInfo, command string, timeout time.Duration
 
 	return fmt.Errorf("timed out waiting for command %q: %w", command, lastErr)
 }
+
+func removeK3sFromServer(t *testing.T, server *ServerInfo, serviceName string) {
+	t.Helper()
+
+	if err := server.SSHClient.RunStream([]string{
+		fmt.Sprintf("sudo systemctl stop %s || true", serviceName),
+		fmt.Sprintf("sudo rm -f /usr/local/bin/k3s /etc/systemd/system/%s.service", serviceName),
+		"sudo systemctl daemon-reload",
+	}); err != nil {
+		t.Fatalf("removing k3s from %s: %v", server.Name, err)
+	}
+}

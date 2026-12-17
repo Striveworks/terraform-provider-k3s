@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
@@ -172,6 +173,19 @@ resource k3s_agent "main" {
 					checkK3sAgentInstalled(agent, "acc-role=agent-updated"),
 					checkK3sAgentJoined(server, agent),
 				),
+			},
+			{
+				PreConfig: func() {
+					removeK3sFromServer(t, agent, "k3s-agent")
+				},
+				Config:             updatedK3sAgent,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("k3s_agent.main", plancheck.ResourceActionDestroyBeforeCreate),
+					},
+				},
 			},
 		},
 	})

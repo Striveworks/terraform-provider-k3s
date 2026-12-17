@@ -136,6 +136,35 @@ func waitForK3sSystemdServiceActive(client ssh_client.SSHClient, serviceName str
 	return fmt.Errorf("%s service did not become active within %s", serviceName, timeout)
 }
 
+func k3sBinaryExists(client ssh_client.SSHClient, binDir string) (bool, error) {
+	if binDir == "" {
+		binDir = BIN_DIR
+	}
+
+	res, err := client.Run(fmt.Sprintf("sudo test -x %s/k3s && echo present || echo missing", binDir))
+	if err != nil {
+		return false, err
+	}
+	if len(res) != 1 {
+		return false, fmt.Errorf("wrong number of results from k3s binary existence check")
+	}
+
+	return strings.TrimSpace(res[0]) == "present", nil
+}
+
+func uninstallCommand(binDir, scriptName, serviceName string) string {
+	if binDir == "" {
+		binDir = BIN_DIR
+	}
+
+	return fmt.Sprintf(
+		"if sudo test -f %[1]s/%[2]s; then sudo bash %[1]s/%[2]s; else (sudo systemctl disable --now %[3]s || true) && sudo rm -f /etc/systemd/system/%[3]s.service /etc/systemd/system/%[3]s.service.env && sudo systemctl daemon-reload; fi",
+		binDir,
+		scriptName,
+		serviceName,
+	)
+}
+
 func k3sBinaryVersion(client ssh_client.SSHClient, binDir string) (string, error) {
 	if binDir == "" {
 		binDir = BIN_DIR
